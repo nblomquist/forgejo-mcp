@@ -20,6 +20,7 @@ const (
 	ListRepoPullRequestsToolName  = "list_repo_pull_requests"
 	CreatePullRequestToolName     = "create_pull_request"
 	UpdatePullRequestToolName     = "update_pull_request"
+	MergePullRequestToolName      = "merge_pull_request"
 )
 
 var (
@@ -67,6 +68,16 @@ var (
 		mcp.WithString("assignee", mcp.Description("Assignee username")),
 		mcp.WithString("milestone", mcp.Description(params.Milestone)),
 	)
+
+	MergePullRequestTool = mcp.NewTool(
+		MergePullRequestToolName,
+		mcp.WithDescription("Merge a pull request"),
+		mcp.WithString("owner", mcp.Required(), mcp.Description(params.Owner)),
+		mcp.WithString("repo", mcp.Required(), mcp.Description(params.Repo)),
+		mcp.WithNumber("index", mcp.Required(), mcp.Description(params.PRIndex)),
+		mcp.WithString("style", mcp.Description("Merge style (merge|rebase|rebase-merge|squash)"), mcp.DefaultString("merge")),
+		mcp.WithBoolean("delete_branch", mcp.Description("Delete head branch after merge")),
+	)
 )
 
 func RegisterTool(s *server.MCPServer) {
@@ -74,6 +85,7 @@ func RegisterTool(s *server.MCPServer) {
 	s.AddTool(ListRepoPullRequestsTool, ListRepoPullRequestsFn)
 	s.AddTool(CreatePullRequestTool, CreatePullRequestFn)
 	s.AddTool(UpdatePullRequestTool, UpdatePullRequestFn)
+	s.AddTool(MergePullRequestTool, MergePullRequestFn)
 }
 
 func GetPullRequestByIndexFn(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -111,7 +123,7 @@ func ListRepoPullRequestsFn(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 	// Note: Not using milestoneID since it's not supported in the current Forgejo SDK
 
 	// Labels - not used directly in query per API, will be handled in the API call
-	
+
 	opt := forgejo_sdk.ListPullRequestsOptions{
 		State: forgejo_sdk.StateType(state),
 		Sort:  sort,
@@ -120,7 +132,7 @@ func ListRepoPullRequestsFn(ctx context.Context, req mcp.CallToolRequest) (*mcp.
 			PageSize: int(limit),
 		},
 	}
-	
+
 	// Only set milestone if provided and valid
 	// Note: Not using milestone as it's not supported in the current Forgejo SDK
 
@@ -191,4 +203,36 @@ func UpdatePullRequestFn(ctx context.Context, req mcp.CallToolRequest) (*mcp.Cal
 		return to.ErrorResult(fmt.Errorf("update pull request err: %v", err))
 	}
 	return to.TextResult(pr)
+}
+
+func MergePullRequestFn(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	log.Debugf("Called MergePullRequestFn")
+	owner, _ := req.Params.Arguments["owner"].(string)
+	repo, _ := req.Params.Arguments["repo"].(string)
+	index, _ := req.Params.Arguments["index"].(float64)
+	style, ok := req.Params.Arguments["style"].(string)
+	if !ok || style == "" {
+		style = "merge"
+	}
+	deleteBranch, _ := req.Params.Arguments["delete_branch"].(bool)
+
+	// Validate merge style
+	validStyles := map[string]bool{"merge": true, "rebase": true, "rebase-merge": true, "squash": true}
+	if !validStyles[style] {
+		return to.ErrorResult(fmt.Errorf("invalid merge style: %s (must be merge|rebase|rebase-merge|squash)", style))
+	}
+
+	opt := forgejo_sdk.MergePullRequestOption{
+		Style:                  forgejo_sdk.MergeStyle(style),
+		DeleteBranchAfterMerge: deleteBranch,
+	}
+
+	success, _, err := forgejo.Client().MergePullRequest(owner, repo, int64(index), opt)
+	if err != nil {
+		return to.ErrorResult(fmt.Errorf("merge pull request err: %v", err))
+	}
+	if !success {
+		return to.ErrorResult(fmt.Errorf("merge pull request failed (PR may have conflicts or is not mergeable)"))
+	}
+	return to.TextResult(fmt.Sprintf("Pull request #%d merged successfully using '%s' strategy", int64(index), style))
 }

@@ -2,6 +2,7 @@ package repo
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 
 	"codeberg.org/goern/forgejo-mcp/v2/operation/params"
@@ -15,6 +16,7 @@ import (
 
 const (
 	GetFileToolName          = "get_file_content"
+	GetRawFileToolName       = "get_raw_file"
 	ListRepoContentsToolName = "list_repo_contents"
 	CreateFileToolName       = "create_file"
 	UpdateFileToolName       = "update_file"
@@ -28,6 +30,15 @@ var (
 		mcp.WithString("owner", mcp.Required(), mcp.Description(params.Owner)),
 		mcp.WithString("repo", mcp.Required(), mcp.Description(params.Repo)),
 		mcp.WithString("ref", mcp.Required(), mcp.Description(params.Ref)),
+		mcp.WithString("filePath", mcp.Required(), mcp.Description(params.FilePath)),
+	)
+
+	GetRawFileTool = mcp.NewTool(
+		GetRawFileToolName,
+		mcp.WithDescription("Get raw file content as bytes (binary-safe, for images/PDFs/etc)"),
+		mcp.WithString("owner", mcp.Required(), mcp.Description(params.Owner)),
+		mcp.WithString("repo", mcp.Required(), mcp.Description(params.Repo)),
+		mcp.WithString("ref", mcp.Description(params.Ref), mcp.DefaultString("main")),
 		mcp.WithString("filePath", mcp.Required(), mcp.Description(params.FilePath)),
 	)
 
@@ -121,6 +132,34 @@ func ListRepoContentsFn(ctx context.Context, req mcp.CallToolRequest) (*mcp.Call
 		return to.ErrorResult(fmt.Errorf("list contents err: %v", err))
 	}
 	return to.TextResult(contents)
+}
+
+func GetRawFileFn(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	log.Debugf("Called GetRawFileFn")
+	owner, ok := req.Params.Arguments["owner"].(string)
+	if !ok {
+		return to.ErrorResult(fmt.Errorf("owner is required"))
+	}
+	repo, ok := req.Params.Arguments["repo"].(string)
+	if !ok {
+		return to.ErrorResult(fmt.Errorf("repo is required"))
+	}
+	ref, ok := req.Params.Arguments["ref"].(string)
+	if !ok || ref == "" {
+		ref = "main"
+	}
+	filePath, ok := req.Params.Arguments["filePath"].(string)
+	if !ok {
+		return to.ErrorResult(fmt.Errorf("filePath is required"))
+	}
+
+	data, _, err := forgejo.Client().GetFile(owner, repo, ref, filePath)
+	if err != nil {
+		return to.ErrorResult(fmt.Errorf("get raw file err: %v", err))
+	}
+	// Return as base64 for binary safety
+	encoded := base64.StdEncoding.EncodeToString(data)
+	return mcp.NewToolResultText(fmt.Sprintf("base64:%s", encoded)), nil
 }
 
 func CreateFileFn(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {

@@ -63,6 +63,7 @@ func RegisterTool(s *server.MCPServer) {
 
 	// File
 	s.AddTool(GetFileContentTool, GetFileContentFn)
+	s.AddTool(GetRawFileTool, GetRawFileFn)
 	s.AddTool(ListRepoContentsTool, ListRepoContentsFn)
 	s.AddTool(CreateFileTool, CreateFileFn)
 	s.AddTool(UpdateFileTool, UpdateFileFn)

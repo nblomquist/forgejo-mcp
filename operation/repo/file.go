@@ -14,10 +14,11 @@ import (
 )
 
 const (
-	GetFileToolName    = "get_file_content"
-	CreateFileToolName = "create_file"
-	UpdateFileToolName = "update_file"
-	DeleteFileToolName = "delete_file"
+	GetFileToolName          = "get_file_content"
+	ListRepoContentsToolName = "list_repo_contents"
+	CreateFileToolName       = "create_file"
+	UpdateFileToolName       = "update_file"
+	DeleteFileToolName       = "delete_file"
 )
 
 var (
@@ -28,6 +29,15 @@ var (
 		mcp.WithString("repo", mcp.Required(), mcp.Description(params.Repo)),
 		mcp.WithString("ref", mcp.Required(), mcp.Description(params.Ref)),
 		mcp.WithString("filePath", mcp.Required(), mcp.Description(params.FilePath)),
+	)
+
+	ListRepoContentsTool = mcp.NewTool(
+		ListRepoContentsToolName,
+		mcp.WithDescription("List directory contents in a repository"),
+		mcp.WithString("owner", mcp.Required(), mcp.Description(params.Owner)),
+		mcp.WithString("repo", mcp.Required(), mcp.Description(params.Repo)),
+		mcp.WithString("ref", mcp.Description(params.Ref), mcp.DefaultString("main")),
+		mcp.WithString("path", mcp.Description("Directory path (empty for root)")),
 	)
 
 	CreateFileTool = mcp.NewTool(
@@ -88,6 +98,29 @@ func GetFileContentFn(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallTo
 		return to.ErrorResult(fmt.Errorf("get file err: %v", err))
 	}
 	return to.TextResult(content)
+}
+
+func ListRepoContentsFn(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	log.Debugf("Called ListRepoContentsFn")
+	owner, ok := req.Params.Arguments["owner"].(string)
+	if !ok {
+		return to.ErrorResult(fmt.Errorf("owner is required"))
+	}
+	repo, ok := req.Params.Arguments["repo"].(string)
+	if !ok {
+		return to.ErrorResult(fmt.Errorf("repo is required"))
+	}
+	ref, ok := req.Params.Arguments["ref"].(string)
+	if !ok || ref == "" {
+		ref = "main"
+	}
+	path, _ := req.Params.Arguments["path"].(string)
+
+	contents, _, err := forgejo.Client().ListContents(owner, repo, ref, path)
+	if err != nil {
+		return to.ErrorResult(fmt.Errorf("list contents err: %v", err))
+	}
+	return to.TextResult(contents)
 }
 
 func CreateFileFn(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {

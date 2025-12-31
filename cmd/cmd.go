@@ -112,6 +112,12 @@ func init() {
 		}
 	}
 	if flagPkg.Token == "" {
+		flagPkg.Token = os.Getenv("FORGEJO_TOKEN")
+		if flagPkg.Token != "" {
+			log.Debug("Using FORGEJO_TOKEN environment variable")
+		}
+	}
+	if flagPkg.Token == "" {
 		// Fallback to deprecated GITEA_ACCESS_TOKEN with warning
 		if giteaToken := os.Getenv("GITEA_ACCESS_TOKEN"); giteaToken != "" {
 			log.Warn("Deprecated environment variable used",

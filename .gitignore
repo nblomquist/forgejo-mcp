@@ -29,3 +29,4 @@ Thumbs.db
 
 # Claude Code settings
 .claude/settings.local.json
+*.exe

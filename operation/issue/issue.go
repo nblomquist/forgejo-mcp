@@ -152,6 +152,10 @@ func RegisterTool(s *server.MCPServer) {
 	s.AddTool(GetIssueCommentTool, GetIssueCommentFn)
 	s.AddTool(EditIssueCommentTool, EditIssueCommentFn)
 	s.AddTool(DeleteIssueCommentTool, DeleteIssueCommentFn)
+
+	// Attachments
+	s.AddTool(ListIssueAttachmentsTool, ListIssueAttachmentsFn)
+	s.AddTool(GetIssueAttachmentTool, GetIssueAttachmentFn)
 }
 
 func GetIssueByIndexFn(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {

@@ -5,7 +5,7 @@ import (
 )
 
 var (
-	Version = "dev"
+	Version = "2.4.2-projectdiscontent"
 )
 
 func main() {

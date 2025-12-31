@@ -13,10 +13,11 @@ import (
 )
 
 var (
-	transport string
-	urlFlag   string
-	ssePort   int
-	token     string
+	transport     string
+	urlFlag       string
+	ssePort       int
+	token         string
+	attachmentDir string
 
 	debug bool
 )
@@ -64,6 +65,12 @@ func init() {
 		true,
 		"debug mode",
 	)
+	flag.StringVar(
+		&attachmentDir,
+		"attachment-dir",
+		"",
+		"Directory for downloaded attachments (default: OS temp dir)",
+	)
 
 	flag.Parse()
 
@@ -105,6 +112,13 @@ func init() {
 
 	flagPkg.SSEPort = ssePort
 	flagPkg.Token = token
+	flagPkg.AttachmentDir = attachmentDir
+	if flagPkg.AttachmentDir == "" {
+		flagPkg.AttachmentDir = os.Getenv("FORGEJO_ATTACHMENT_DIR")
+	}
+	if flagPkg.AttachmentDir == "" {
+		flagPkg.AttachmentDir = os.TempDir()
+	}
 	if flagPkg.Token == "" {
 		flagPkg.Token = os.Getenv("FORGEJO_ACCESS_TOKEN")
 		if flagPkg.Token != "" {
@@ -179,6 +193,7 @@ func Execute(version string) {
 		log.IntField("sse-port", flagPkg.SSEPort),
 		log.BoolField("debug", flagPkg.Debug),
 		log.BoolField("token_configured", flagPkg.Token != ""),
+		log.StringField("attachment_dir", flagPkg.AttachmentDir),
 	)
 
 	if err := operation.Run(transport, version); err != nil {

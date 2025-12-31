@@ -2,11 +2,12 @@ package issue
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"codeberg.org/goern/forgejo-mcp/v2/operation/params"
@@ -44,7 +45,7 @@ var (
 
 	GetIssueAttachmentTool = mcp.NewTool(
 		GetIssueAttachmentToolName,
-		mcp.WithDescription("Download issue attachment content (returns base64-encoded bytes)"),
+		mcp.WithDescription("Download issue attachment to local file (returns file path)"),
 		mcp.WithString("owner", mcp.Required(), mcp.Description(params.Owner)),
 		mcp.WithString("repo", mcp.Required(), mcp.Description(params.Repo)),
 		mcp.WithNumber("index", mcp.Required(), mcp.Description(params.IssueIndex)),
@@ -165,8 +166,19 @@ func GetIssueAttachmentFn(ctx context.Context, req mcp.CallToolRequest) (*mcp.Ca
 		return to.ErrorResult(fmt.Errorf("read attachment data err: %v", err))
 	}
 
-	// Return as base64 for binary safety
-	encoded := base64.StdEncoding.EncodeToString(data)
-	result := fmt.Sprintf("filename:%s\nbase64:%s", attachment.Name, encoded)
+	// Ensure attachment directory exists
+	if err := os.MkdirAll(flag.AttachmentDir, 0755); err != nil {
+		return to.ErrorResult(fmt.Errorf("create attachment dir err: %v", err))
+	}
+
+	// Create unique filename: owner-repo-issueN-attachmentID-filename
+	safeFilename := fmt.Sprintf("%s-%s-issue%d-%d-%s", owner, repo, int64(index), int64(attachmentID), attachment.Name)
+	filePath := filepath.Join(flag.AttachmentDir, safeFilename)
+
+	if err := os.WriteFile(filePath, data, 0644); err != nil {
+		return to.ErrorResult(fmt.Errorf("write attachment file err: %v", err))
+	}
+
+	result := fmt.Sprintf("filename: %s\nsize: %d bytes\nsaved_to: %s", attachment.Name, len(data), filePath)
 	return mcp.NewToolResultText(result), nil
 }
